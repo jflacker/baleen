@@ -1,0 +1,19 @@
+# Example baleen configuration. Copy to baleen.yaml and edit.
+upstream: https://pypi.org
+listen: :8080
+# cache_dir defaults to <user cache dir>/baleen
+metadata_ttl: 5m
+
+policy:
+  # Projects must match an allow pattern (empty = allow all) and no deny pattern.
+  allow: ["*"]
+  deny: []
+  # Refuse files yanked upstream (default: true).
+  block_yanked: true
+  # Quarantine window: refuse files uploaded more recently than this.
+  min_release_age: 72h
+  # Require verified PEP 740 attestations for specific projects.
+  attestations: {}
+  #  sampleproject:
+  #    identity: https://github.com/pypa/sampleproject/.github/workflows/release.yml@refs/heads/main
+  #    issuer: https://token.actions.githubusercontent.com
