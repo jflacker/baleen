@@ -19,6 +19,7 @@ import (
 	"github.com/jflacker/baleen/internal/config"
 	"github.com/jflacker/baleen/internal/index"
 	"github.com/jflacker/baleen/internal/policy"
+	"github.com/jflacker/baleen/internal/provenance"
 	"github.com/jflacker/baleen/internal/server"
 )
 
@@ -93,7 +94,11 @@ func buildDeps(cfg *config.Config) (server.Deps, error) {
 	if err != nil {
 		return server.Deps{}, err
 	}
-	engine, err := policy.NewEngine(cfg.Policy, nil, nil)
+	verifier, err := provenance.NewVerifier(cfg.Upstream)
+	if err != nil {
+		return server.Deps{}, err
+	}
+	engine, err := policy.NewEngine(cfg.Policy, verifier, nil)
 	if err != nil {
 		return server.Deps{}, err
 	}

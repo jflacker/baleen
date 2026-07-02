@@ -38,3 +38,22 @@ func (r minAgeRule) evaluate(_ context.Context, fc FileContext) Decision {
 	}
 	return Allowed
 }
+
+type attestationRule struct {
+	policies map[string]AttestationPolicy
+	verifier AttestationVerifier
+}
+
+func (r attestationRule) evaluate(ctx context.Context, fc FileContext) Decision {
+	pol, ok := r.policies[fc.Project]
+	if !ok {
+		return Allowed
+	}
+	if fc.Version == "" {
+		return deny("attestation", "cannot determine release version for provenance lookup")
+	}
+	if err := r.verifier.Verify(ctx, fc, pol); err != nil {
+		return deny("attestation", err.Error())
+	}
+	return Allowed
+}

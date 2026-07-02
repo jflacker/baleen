@@ -107,8 +107,15 @@ func NewEngine(cfg Config, verifier AttestationVerifier, now func() time.Time) (
 	if cfg.MinReleaseAge > 0 {
 		e.fileRules = append(e.fileRules, minAgeRule{minAge: time.Duration(cfg.MinReleaseAge), now: now})
 	}
-	if len(cfg.Attestations) > 0 && verifier == nil {
-		return nil, errors.New("attestation policies configured but no verifier available")
+	if len(cfg.Attestations) > 0 {
+		if verifier == nil {
+			return nil, errors.New("attestation policies configured but no verifier available")
+		}
+		normalized := make(map[string]AttestationPolicy, len(cfg.Attestations))
+		for name, pol := range cfg.Attestations {
+			normalized[index.NormalizeName(name)] = pol
+		}
+		e.fileRules = append(e.fileRules, attestationRule{policies: normalized, verifier: verifier})
 	}
 	return e, nil
 }
