@@ -56,6 +56,7 @@ func (s *server) routes(mux *http.ServeMux) {
 		http.Redirect(w, r, "/simple/"+url.PathEscape(r.PathValue("project"))+"/", http.StatusMovedPermanently)
 	})
 	mux.HandleFunc("GET /simple/{project}/{$}", s.handleSimpleProject)
+	mux.HandleFunc("GET /files/{project}/{filename}", s.handleFile)
 }
 
 // deny writes a 403 with a JSON body naming the rule and reason, and counts it.
