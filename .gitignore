@@ -1,0 +1,4 @@
+/baleen
+/dist/
+*.out
+coverage.txt
