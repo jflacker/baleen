@@ -34,6 +34,6 @@ func New() *cobra.Command {
 		},
 	}
 	cmd.PersistentFlags().BoolVarP(&verbose, "verbose", "v", false, "enable debug logging")
-	cmd.AddCommand(newVersionCmd(), newServeCmd())
+	cmd.AddCommand(newVersionCmd(), newServeCmd(), newCheckCmd())
 	return cmd
 }
