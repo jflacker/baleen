@@ -6,7 +6,9 @@
 package server
 
 import (
+	"encoding/json"
 	"net/http"
+	"net/url"
 	"sync"
 	"time"
 
@@ -49,7 +51,19 @@ func New(d Deps) http.Handler {
 
 // routes registers the proxy endpoints.
 func (s *server) routes(mux *http.ServeMux) {
-	_ = mux
+	mux.HandleFunc("GET /simple/{$}", s.handleSimpleRoot)
+	mux.HandleFunc("GET /simple/{project}", func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "/simple/"+url.PathEscape(r.PathValue("project"))+"/", http.StatusMovedPermanently)
+	})
+	mux.HandleFunc("GET /simple/{project}/{$}", s.handleSimpleProject)
+}
+
+// deny writes a 403 with a JSON body naming the rule and reason, and counts it.
+func (s *server) deny(w http.ResponseWriter, d policy.Decision) {
+	s.Metrics.PolicyDenials.WithLabelValues(d.Rule).Inc()
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusForbidden)
+	_ = json.NewEncoder(w).Encode(d) // best-effort error body
 }
 
 // handleReadyz reports readiness, memoizing the upstream check for 30s so
