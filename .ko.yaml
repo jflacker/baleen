@@ -1,0 +1,4 @@
+defaultBaseImage: cgr.dev/chainguard/static
+builds:
+  - id: baleen
+    main: ./cmd/baleen
