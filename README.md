@@ -43,11 +43,13 @@ baleen serve &
 pip install --index-url http://localhost:8080/simple/ sampleproject
 ```
 
-Or in a container (built on `cgr.dev/chainguard/static`):
+Or as a container, built with [`ko`](https://ko.build) on the
+`cgr.dev/chainguard/static` base:
 
 ```
+KO_DOCKER_REPO=ko.local ko build ./cmd/baleen --bare
 docker run --rm -p 8080:8080 -v "$PWD/baleen.yaml:/baleen.yaml" \
-  ghcr.io/jflacker/baleen serve --config /baleen.yaml
+  ko.local:latest serve --config /baleen.yaml
 ```
 
 ## Policy
