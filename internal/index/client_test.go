@@ -11,6 +11,7 @@ import (
 	"os"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func fixtureServer(t *testing.T) *httptest.Server {
@@ -99,5 +100,24 @@ func TestRetryOn503HonorsRetryAfter(t *testing.T) {
 	}
 	if got := calls.Load(); got != 3 {
 		t.Fatalf("upstream calls = %d, want 3", got)
+	}
+}
+
+func TestRetryDelayCapsRetryAfter(t *testing.T) {
+	cases := []struct {
+		attempt    int
+		retryAfter string
+		want       time.Duration
+	}{
+		{0, "", 200 * time.Millisecond},
+		{2, "", 800 * time.Millisecond},
+		{0, "2", 2 * time.Second},
+		{0, "9999", maxRetryDelay}, // hostile Retry-After must not pin the goroutine
+		{0, "junk", 200 * time.Millisecond},
+	}
+	for _, c := range cases {
+		if got := retryDelay(c.attempt, c.retryAfter); got != c.want {
+			t.Errorf("retryDelay(%d, %q) = %v, want %v", c.attempt, c.retryAfter, got, c.want)
+		}
 	}
 }

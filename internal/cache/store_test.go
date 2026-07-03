@@ -92,3 +92,15 @@ func TestGetOrFillSingleflight(t *testing.T) {
 		t.Fatalf("fills = %d, want 1", got)
 	}
 }
+
+func TestRejectsInvalidDigest(t *testing.T) {
+	s, _ := New(t.TempDir())
+	for _, bad := range []string{"", "a", "../../../../etc/passwd", strings.Repeat("Z", 64)} {
+		if _, _, err := s.Get(bad); err == nil || errors.Is(err, ErrNotFound) {
+			t.Errorf("Get(%q) must reject invalid digest, got %v", bad, err)
+		}
+		if _, err := s.Put(bad, strings.NewReader("x")); err == nil {
+			t.Errorf("Put(%q) must reject invalid digest", bad)
+		}
+	}
+}

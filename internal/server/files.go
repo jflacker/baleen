@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/chainguard-dev/clog"
 
@@ -70,9 +71,17 @@ func (s *server) handleFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	rc, size, hit, err := s.Store.GetOrFill(ctx, sha, func(ctx context.Context) (io.ReadCloser, error) {
-		body, _, ferr := s.Upstream.FetchFile(ctx, file.URL)
-		return body, ferr
+	// The fill detaches from the requesting client's context so one impatient
+	// client canceling mid-download cannot poison the fill for the callers
+	// waiting on the same digest; artifactFillTimeout bounds it instead.
+	rc, size, hit, err := s.Store.GetOrFill(context.WithoutCancel(ctx), sha, func(ctx context.Context) (io.ReadCloser, error) {
+		fillCtx, cancel := context.WithTimeout(ctx, artifactFillTimeout)
+		body, _, ferr := s.Upstream.FetchFile(fillCtx, file.URL)
+		if ferr != nil {
+			cancel()
+			return nil, ferr
+		}
+		return &cancelOnClose{ReadCloser: body, cancel: cancel}, nil
 	})
 	if errors.Is(err, cache.ErrDigestMismatch) {
 		s.Metrics.DigestMismatches.Inc()
@@ -95,4 +104,20 @@ func (s *server) handleFile(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/octet-stream")
 	w.Header().Set("Content-Length", strconv.FormatInt(size, 10))
 	_, _ = io.Copy(w, rc) // client disconnects are not server errors
+}
+
+// artifactFillTimeout bounds a single upstream artifact download. Generous
+// because wheels can be multi-gigabyte; finite so a hung upstream cannot
+// leak fill goroutines forever.
+const artifactFillTimeout = 15 * time.Minute
+
+// cancelOnClose releases the fill's context deadline when the body is closed.
+type cancelOnClose struct {
+	io.ReadCloser
+	cancel context.CancelFunc
+}
+
+func (c *cancelOnClose) Close() error {
+	c.cancel()
+	return c.ReadCloser.Close()
 }

@@ -19,6 +19,19 @@ import (
 // JSONMediaType is the PEP 691 JSON content type for the Simple API.
 const JSONMediaType = "application/vnd.pypi.simple.v1+json"
 
+const (
+	// metadataTimeout bounds small-response calls (project pages, pings).
+	// Artifact and root-index streams are NOT client-timeout bounded: a
+	// whole-request timeout would kill legitimate multi-gigabyte wheel
+	// downloads; those are bounded by the caller's context instead.
+	metadataTimeout = 30 * time.Second
+	pingTimeout     = 5 * time.Second
+
+	// maxRetryDelay caps honored Retry-After values so a misbehaving
+	// upstream cannot pin request goroutines for minutes.
+	maxRetryDelay = 10 * time.Second
+)
+
 // ErrNotFound reports that the upstream index has no such project.
 var ErrNotFound = errors.New("project not found")
 
@@ -50,7 +63,6 @@ func NewClient(baseURL string, opts ...Option) (*Client, error) {
 	c := &Client{
 		base: u,
 		hc: &http.Client{
-			Timeout:   30 * time.Second,
 			Transport: &retryTransport{next: http.DefaultTransport, retries: 3},
 		},
 	}
@@ -77,6 +89,8 @@ type ProjectResult struct {
 // ifNoneMatch is non-empty it is sent as If-None-Match; a 304 yields
 // NotModified without a body.
 func (c *Client) Project(ctx context.Context, name, ifNoneMatch string) (*ProjectResult, error) {
+	ctx, cancel := context.WithTimeout(ctx, metadataTimeout)
+	defer cancel()
 	u := c.base.JoinPath("simple", NormalizeName(name))
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String()+"/", nil)
 	if err != nil {
@@ -147,6 +161,8 @@ func (c *Client) SimpleRoot(ctx context.Context) (io.ReadCloser, string, error) 
 
 // Ping cheaply checks upstream reachability for readiness probes.
 func (c *Client) Ping(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, pingTimeout)
+	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodHead, c.base.JoinPath("simple").String()+"/", nil)
 	if err != nil {
 		return err
@@ -181,12 +197,7 @@ func (t *retryTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		if !retryable || attempt >= t.retries {
 			return resp, err
 		}
-		delay := time.Duration(math.Pow(2, float64(attempt))) * 200 * time.Millisecond
-		if s := resp.Header.Get("Retry-After"); s != "" {
-			if secs, perr := strconv.Atoi(s); perr == nil {
-				delay = time.Duration(secs) * time.Second
-			}
-		}
+		delay := retryDelay(attempt, resp.Header.Get("Retry-After"))
 		_, _ = io.Copy(io.Discard, resp.Body) // draining before retry
 		_ = resp.Body.Close()
 		select {
@@ -195,4 +206,14 @@ func (t *retryTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		case <-time.After(delay):
 		}
 	}
+}
+
+// retryDelay picks the backoff for a retry attempt, honoring a Retry-After
+// seconds header but never sleeping past maxRetryDelay.
+func retryDelay(attempt int, retryAfter string) time.Duration {
+	delay := time.Duration(math.Pow(2, float64(attempt))) * 200 * time.Millisecond
+	if secs, err := strconv.Atoi(retryAfter); err == nil && secs >= 0 {
+		delay = time.Duration(secs) * time.Second
+	}
+	return min(delay, maxRetryDelay)
 }

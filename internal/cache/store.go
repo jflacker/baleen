@@ -15,6 +15,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 
 	"golang.org/x/sync/singleflight"
 )
@@ -25,6 +26,17 @@ var ErrNotFound = errors.New("artifact not in cache")
 // ErrDigestMismatch reports that written content did not hash to the expected
 // digest; nothing is stored in that case.
 var ErrDigestMismatch = errors.New("artifact digest mismatch")
+
+// digestPattern is what path construction trusts. Digests arrive from
+// upstream metadata, so they are validated before touching the filesystem.
+var digestPattern = regexp.MustCompile(`^[a-f0-9]{64}$`)
+
+func validateDigest(sha256hex string) error {
+	if !digestPattern.MatchString(sha256hex) {
+		return fmt.Errorf("invalid sha256 digest %q", sha256hex)
+	}
+	return nil
+}
 
 // Store is a content-addressed artifact store rooted at a directory.
 type Store struct {
@@ -46,6 +58,9 @@ func (s *Store) path(sha string) string {
 
 // Get opens the artifact with the given sha256 hex digest.
 func (s *Store) Get(sha256hex string) (io.ReadCloser, int64, error) {
+	if err := validateDigest(sha256hex); err != nil {
+		return nil, 0, err
+	}
 	f, err := os.Open(s.path(sha256hex))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, 0, ErrNotFound
@@ -64,6 +79,9 @@ func (s *Store) Get(sha256hex string) (io.ReadCloser, int64, error) {
 // Put streams r into the store, verifying it hashes to sha256hex before the
 // atomic rename that publishes it. On mismatch nothing is stored.
 func (s *Store) Put(sha256hex string, r io.Reader) (int64, error) {
+	if err := validateDigest(sha256hex); err != nil {
+		return 0, err
+	}
 	tmp, err := os.CreateTemp(filepath.Join(s.dir, "tmp"), "put-*")
 	if err != nil {
 		return 0, err

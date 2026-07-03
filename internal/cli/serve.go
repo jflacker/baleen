@@ -53,7 +53,11 @@ func newServeCmd() *cobra.Command {
 				Handler:           server.New(deps),
 				ReadHeaderTimeout: 5 * time.Second,
 				IdleTimeout:       120 * time.Second,
-				BaseContext:       func(_ net.Listener) context.Context { return ctx },
+				// WithoutCancel keeps context values (the clog logger) flowing to
+				// handlers without tying in-flight requests to the signal context,
+				// which would abort them the instant shutdown begins instead of
+				// letting Shutdown drain them.
+				BaseContext: func(_ net.Listener) context.Context { return context.WithoutCancel(ctx) },
 			}
 
 			errCh := make(chan error, 1)

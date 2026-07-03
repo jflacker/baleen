@@ -6,6 +6,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/url"
@@ -72,7 +73,9 @@ func (s *server) deny(w http.ResponseWriter, d policy.Decision) {
 func (s *server) handleReadyz(w http.ResponseWriter, r *http.Request) {
 	s.readyMu.Lock()
 	if time.Since(s.readyAt) > 30*time.Second {
-		s.readyErr = s.Upstream.Ping(r.Context())
+		ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+		s.readyErr = s.Upstream.Ping(ctx)
+		cancel()
 		s.readyAt = time.Now()
 	}
 	err := s.readyErr
